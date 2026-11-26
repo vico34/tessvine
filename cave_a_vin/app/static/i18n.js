@@ -331,6 +331,8 @@ const I18N = (() => {
     "Bouteille sortie, santé !": "Bottle taken out, cheers!", "Bouteilles sorties, santé !": "Bottles taken out, cheers!",
     "◌ Envoi de la photo…": "◌ Sending the photo…", "◌ Détourage de la bouteille…": "◌ Cutting out the bottle…",
     "◌ Verso de la bouteille": "◌ Back of the bottle", "◌ Lecture de l'étiquette par l'IA…": "◌ AI reading the label…",
+    "✓ Photo reçue": "✓ Photo received", "✓ Bouteille détourée": "✓ Bottle cut out", "✓ Verso reçu": "✓ Back label received",
+    "– Verso ignoré": "– Back label skipped", "✕ L'IA n'a rien pu lire : complétez à la main": "✕ The AI couldn't read anything: fill in the details by hand",
     "◌ Détourage… (la première fois, le modèle de détourage est téléchargé : patientez une minute)": "◌ Cutting out… (the first time, the cut-out model is downloaded: please wait a minute)",
     "◌ Lecture du verso…": "◌ Reading the back…",
     // messages d'erreur du serveur (cave.py, photo.py, scan.py, server.py)
@@ -459,12 +461,23 @@ const I18N = (() => {
     "Code-barres invalide : 8 ou 13 chiffres attendus": "Invalid barcode: 8 or 13 digits expected",
     // raisons d'échec de la caméra en direct
     "accès refusé, ou bloqué dans le panneau Home Assistant": "access denied, or blocked in the Home Assistant panel", "bloquée par le navigateur": "blocked by the browser",
-    "aucune caméra trouvée": "no camera found", "caméra déjà utilisée par une autre application": "camera already in use by another app", "caméra non compatible": "incompatible camera",
+    "aucune caméra trouvée": "no camera found", "caméra déjà utilisée par une autre application": "camera already in use by another app",
+    "caméra non compatible": "incompatible camera",
+    // 1.28
+    "Noter": "Rate", "Dégustation": "Tasting", "Note enregistrée": "Rating saved", "Seule une sortie peut être notée": "Only a removal can be rated",
+    "IA pour lire les étiquettes": "AI for reading labels", "IA de secours pour les étiquettes (si la première échoue ou est surchargée)": "Backup AI for labels (if the first one fails or is overloaded)",
+    "Aucune": "None", "IA pour estimer la garde et la valeur": "AI for drinking window and value", "La même que pour les étiquettes": "Same as for labels",
+    "✓ À jour": "✓ Up to date", "Voir les nouveautés": "See what's new",
+    "⇄ Inverser étiquette et verso": "⇄ Swap label and back", "Vous pouvez aussi glisser vos photos depuis l'ordinateur sur les cases.": "You can also drag your photos from your computer onto the boxes.",
+    "Glissez sur l'autre photo pour les intervertir": "Drag onto the other photo to swap them",
   };
 
   /* ---------------------------------------------------------------- motifs (phrases avec nombres ou noms) */
   const s = (n) => (+n > 1 ? "s" : "");
   const T = (x) => traduire(x);  // traduction d'un morceau capturé
+  const CHAMPS_EN = { nom: "name", domaine: "producer", appellation: "appellation", région: "region", couleur: "colour",
+    millésime: "vintage", cépages: "grapes", degré: "ABV", valeur: "value", accords: "pairings", description: "description" };
+  const listeChamps = (texte, dictionnaire) => texte.split(", ").map((champ) => dictionnaire[champ] || champ).join(", ");
   const MOTIFS = [
     [/^\+ (\d+) en vrac dans (.+)$/, (m) => `+ ${m[1]} loose in ${T(m[2])}`],
     [/^Déplacer les (\d+) bouteilles$/, (m) => `Move the ${m[1]} bottles`],
@@ -612,7 +625,15 @@ const I18N = (() => {
     [/^\)\.\s*Le bouton apparaît en haut du menu sur ordinateur, et dans « Plus » sur téléphone\.(.*)$/s, (m) => `). The button appears at the top of the menu on a computer, and in “More” on a phone.${m[1].trim() ? " Outside the add-on, also enter Home Assistant's address below." : ""}`],
     [/^places? dans ce casier · (\d+) emplacements? retirés?$/, (m) => `spots in this rack · ${m[1]} spot${s(m[1])} removed`],
     [/^Envoi impossible : (.+)$/, (m) => `Couldn't send: ${m[1]}`],
+    [/^✓ Verso reçu, code-barres (.+?)( \(lu par l'IA\))?$/, (m) => `✓ Back label received, barcode ${m[1]}${m[2] ? " (read by AI)" : ""}`],
+    [/^✓ Étiquette lue(?: : (.*?))? : (\d+) informations remplies(?: \(à compléter : (.*)\))?$/, (m) =>
+      `✓ Label read${m[1] ? `: ${m[1]}` : ""}: ${m[2]} field${s(m[2])} filled${m[3] ? ` (to complete: ${listeChamps(m[3], CHAMPS_EN)})` : ""}`],
+    [/^✕ Détourage impossible : (.+)$/, (m) => `✕ Cut-out failed: ${T(m[1])}`],
+    [/^✕ Lecture impossible : (.+)$/, (m) => `✕ Reading failed: ${T(m[1])}`],
     [/^Accord : (.+)$/, (m) => `Pairing: ${m[1]}`],
+    [/^Sortie du (.+)$/, (m) => `Taken out on ${m[1]}`],
+    [/^⚠ La version ([\d.]+) est disponible\.$/, (m) => `⚠ Version ${m[1]} is available.`],
+    [/^(.+) — l'IA de secours a aussi échoué : (.+)$/s, (m) => `${T(m[1])} — the backup AI also failed: ${T(m[2])}`],
   ];
   const prof = (x) => ({ devant: "front", "derrière": "back" }[x] || x.replace(/^rang (\d)$/, "row $1"));
   const pos = (x) => x.replace(" · derrière", " · back").replace(/ · rang (\d)/, " · row $1");
@@ -705,6 +726,8 @@ const I18N = (() => {
     "Choisissez maintenant un fond.":"Ora scegli uno sfondo.", "Détourage et mise en scène…":"Ritaglio e ambientazione…", "Photo":"Foto", "et":"e",
     "(les bouteilles suivantes dans les cases libres)":"(le bottiglie successive nei posti liberi)", "La bouteille sera rangée dans":"La bottiglia sarà sistemata in",
     "◌ Envoi de la photo…":"◌ Invio della foto…", "◌ Détourage de la bouteille…":"◌ Ritaglio della bottiglia…", "◌ Verso de la bouteille":"◌ Retro della bottiglia",
+    "✓ Photo reçue":"✓ Foto ricevuta", "✓ Bouteille détourée":"✓ Bottiglia ritagliata", "✓ Verso reçu":"✓ Retro ricevuto",
+    "– Verso ignoré":"– Retro ignorato", "✕ L'IA n'a rien pu lire : complétez à la main":"✕ L'IA non è riuscita a leggere nulla: completa i dettagli a mano",
     "◌ Lecture de l'étiquette par l'IA…":"◌ Lettura dell'etichetta da parte dell'IA…",
     "◌ Détourage… (la première fois, le modèle de détourage est téléchargé : patientez une minute)":"◌ Ritaglio… (la prima volta viene scaricato il modello di ritaglio: attendi un minuto)",
     "◌ Lecture du verso…":"◌ Lettura del retro…",
@@ -807,6 +830,13 @@ const I18N = (() => {
     "accès refusé, ou bloqué dans le panneau Home Assistant":"accesso negato, o bloccato nel pannello di Home Assistant", "bloquée par le navigateur":"bloccata dal browser",
     "aucune caméra trouvée":"nessuna fotocamera trovata", "caméra déjà utilisée par une autre application":"fotocamera già usata da un'altra app",
     "caméra non compatible":"fotocamera non compatibile",
+    // 1.28
+    "Noter":"Valuta", "Dégustation":"Degustazione", "Note enregistrée":"Voto salvato", "Seule une sortie peut être notée":"Solo un'uscita può essere valutata",
+    "IA pour lire les étiquettes":"IA per leggere le etichette", "IA de secours pour les étiquettes (si la première échoue ou est surchargée)":"IA di riserva per le etichette (se la prima fallisce o è sovraccarica)",
+    "Aucune":"Nessuna", "IA pour estimer la garde et la valeur":"IA per periodo di consumo e valore", "La même que pour les étiquettes":"La stessa delle etichette",
+    "✓ À jour":"✓ Aggiornato", "Voir les nouveautés":"Vedi le novità",
+    "⇄ Inverser étiquette et verso":"⇄ Inverti etichetta e retro", "Vous pouvez aussi glisser vos photos depuis l'ordinateur sur les cases.":"Puoi anche trascinare le foto dal computer nelle caselle.",
+    "Glissez sur l'autre photo pour les intervertir":"Trascina sull'altra foto per scambiarle",
   });
   const jours = (n) => (+n === 1 ? "giorno" : "giorni");
   const plur = (n, un, plusieurs) => (+n === 1 ? un : plusieurs);
@@ -814,6 +844,8 @@ const I18N = (() => {
   const posIt = (x) => x.replace(" · derrière", " · dietro").replace(/ · rang (\d)/, " · fila $1");
   const COTE_IT = { "du bas": "in basso", "du haut": "in alto", "de gauche": "a sinistra", "de droite": "a destra" };
   const Ti = (x) => traduire(x);
+  const CHAMPS_IT = { nom: "nome", domaine: "produttore", appellation: "denominazione", région: "regione", couleur: "colore",
+    millésime: "annata", cépages: "vitigni", degré: "gradazione", valeur: "valore", accords: "abbinamenti", description: "descrizione" };
   const MOTIFS_IT = [
     [/^(\d[\d\s ]*) bouteilles?$/, (m) => `${m[1]} ${plur(m[1], "bottiglia", "bottiglie")}`],
     [/^(\d[\d\s ]*) références? · (\d[\d\s ]*) bouteilles?$/, (m) => `${m[1]} ${plur(m[1], "vino", "vini")} · ${m[2]} ${plur(m[2], "bottiglia", "bottiglie")}`],
@@ -908,6 +940,11 @@ const I18N = (() => {
     [/^L'IA de Home Assistant a refusé la demande \((\d+)\) : (.*)$/, (m) => `L'IA di Home Assistant ha rifiutato la richiesta (${m[1]}): ${m[2]}`],
     [/^Home Assistant injoignable \((.*)\)$/, (m) => `Home Assistant non raggiungibile (${m[1]})`],
     [/^Estimation de l'IA incohérente \((.*)\)$/, (m) => `Stima dell'IA incoerente (${m[1]})`],
+    [/^✓ Verso reçu, code-barres (.+?)( \(lu par l'IA\))?$/, (m) => `✓ Retro ricevuto, codice a barre ${m[1]}${m[2] ? " (letto dall'IA)" : ""}`],
+    [/^✓ Étiquette lue(?: : (.*?))? : (\d+) informations remplies(?: \(à compléter : (.*)\))?$/, (m) =>
+      `✓ Etichetta letta${m[1] ? `: ${m[1]}` : ""}: ${m[2]} ${plur(m[2], "campo compilato", "campi compilati")}${m[3] ? ` (da completare: ${listeChamps(m[3], CHAMPS_IT)})` : ""}`],
+    [/^✕ Détourage impossible : (.+)$/, (m) => `✕ Ritaglio non riuscito: ${Ti(m[1])}`],
+    [/^✕ Lecture impossible : (.+)$/, (m) => `✕ Lettura non riuscita: ${Ti(m[1])}`],
     [/^Photo enregistrée sans détourage : (.*)$/, (m) => `Foto salvata senza ritaglio: ${m[1]}`],
     [/^Erreur HTTP (\d+)$/, (m) => `Errore HTTP ${m[1]}`],
     [/^« (.+) » doit être un nombre( entier)?$/, (m) => `« ${m[1]} » deve essere un numero${m[2] ? " intero" : ""}`],
@@ -962,6 +999,9 @@ const I18N = (() => {
     [/^(\d+) bouteilles? sans prix d'achat renseigné$/, (m) => `${m[1]} ${plur(m[1], "bottiglia", "bottiglie")} senza prezzo d'acquisto`],
     [/^(\d+) bouteilles? clignote(?:nt)? dans cette cave$/, (m) => `${m[1]} ${plur(m[1], "bottiglia lampeggia", "bottiglie lampeggiano")} in questa cantina`],
     [/^Accord : (.+)$/, (m) => `Abbinamento: ${m[1]}`],
+    [/^Sortie du (.+)$/, (m) => `Uscita del ${m[1]}`],
+    [/^⚠ La version ([\d.]+) est disponible\.$/, (m) => `⚠ È disponibile la versione ${m[1]}.`],
+    [/^(.+) — l'IA de secours a aussi échoué : (.+)$/s, (m) => `${Ti(m[1])} — anche l'IA di riserva ha fallito: ${Ti(m[2])}`],
   ];
   const PARTIELS_IT = [
     [" · jusqu'en ", " · fino al "], ["accord : ", "abbinamento: "], ["conseillé avec : ", "consigliato con: "],
