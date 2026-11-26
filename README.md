@@ -177,6 +177,12 @@ Astuce : sur téléphone, utilisez *Ajouter à l'écran d'accueil* depuis le nav
 
 ---
 
+### Gérer les bières
+
+Dans le formulaire manuel d’ajout, choisissez **Type de boisson → Bière**. Renseignez le nom, la brasserie, le style (IPA, stout, pils…), le format, le degré et, si vous la connaissez, la date de durabilité minimale. Le code-barres reste facultatif. Les entrées, sorties et déplacements utilisent le même inventaire et le même plan que le vin.
+
+Dans la collection, le filtre **Type de boisson → Bières** isole ces références. Les anciennes fiches restent des vins. Le capteur **Bières** de l’intégration Home Assistant donne le nombre d’unités de bière en stock ; le capteur **Bouteilles** reste le total général.
+
 ## 4 bis. Ajouter un vin : scan, photo et IA
 
 ![Ajouter un vin](https://raw.githubusercontent.com/Tessman404/cave-a-vin/main/docs/ajout-assiste.png)

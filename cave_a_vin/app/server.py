@@ -93,7 +93,7 @@ def _creer_vin(app, req):
         _enregistrer_photos(app, vin["id"], original, rendu)
         app.brouillons.supprimer(ident)
         vin = cave.lire_vin(app.db, vin["id"])
-    if vin["garde_source"] != "manuel":
+    if vin["type_boisson"] == "vin" and vin["garde_source"] != "manuel":
         app.planificateur.estimer_en_arriere_plan(vin["id"])
     return vin, 201
 
@@ -372,7 +372,8 @@ def _garde(app, req):
         prix = None
     annee_achat = q.get("annee_achat") if (q.get("annee_achat") or "").isdigit() else None
     return cave.estimer_garde(q.get("couleur", "rouge"), q.get("millesime") or None, q.get("region", ""),
-                              q.get("appellation", ""), prix, annee_achat, ia.devise_code(app.reglages()))
+                              q.get("appellation", ""), prix, annee_achat, ia.devise_code(app.reglages()),
+                              type_boisson=q.get("type_boisson", "vin"))
 
 
 @route("GET", "api/candidats-cave")
