@@ -20,6 +20,11 @@ const I18N = (() => {
   // Traduzioni delle schermate principali. Il testo originale francese resta
   // disponibile come fallback per le frasi meno frequenti.
   const IT = {
+    "Configurer les LED": "Configura i LED",
+    "Faire clignoter ·": "Fai lampeggiare ·",
+    "Associez à chaque zone une lumière qui accepte le flash ou un script Home Assistant dédié au clignotement. Laissez le champ vide pour désactiver cette zone.": "Associa a ogni zona una luce che supporta il lampeggio o uno script Home Assistant dedicato. Lascia vuoto il campo per disattivare la zona.",
+    "Zones LED enregistrées": "Zone LED salvate",
+    "Commande LED envoyée": "Comando LED inviato",
     "Aucune référence dans votre cave": "Nessuna scheda nella tua cantina",
     "Créer une fiche": "Crea una scheda",
     "Type à confirmer": "Tipo da confermare",
@@ -177,6 +182,11 @@ const I18N = (() => {
 
   /* ---------------------------------------------------------------- correspondances exactes */
   const EXACT = {
+    "Configurer les LED": "Configure LEDs",
+    "Faire clignoter ·": "Flash ·",
+    "Associez à chaque zone une lumière qui accepte le flash ou un script Home Assistant dédié au clignotement. Laissez le champ vide pour désactiver cette zone.": "Assign a light that supports flashing or a dedicated Home Assistant script to each zone. Leave the field empty to disable that zone.",
+    "Zones LED enregistrées": "LED zones saved",
+    "Commande LED envoyée": "LED command sent",
     "Aucune référence dans votre cave": "No matching item in your cellar",
     "Créer une fiche": "Create an item",
     "Type à confirmer": "Type to confirm",

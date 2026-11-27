@@ -1,4 +1,4 @@
-"""Lecture des capteurs de la cave (température, humidité) dans Home Assistant."""
+"""Capteurs et signalisation de la cave dans Home Assistant."""
 
 import hashlib
 import json
@@ -40,6 +40,13 @@ REGLAGES_DEFAUT = {
 _cache = OrderedDict()
 _verrou_cache = threading.Lock()
 _TAILLE_CACHE_CLIMAT = 128
+_FLASH_LED = 8  # Home Assistant : LightEntityFeature.FLASH
+
+
+class EclairageErreur(Exception):
+    def __init__(self, message, status=502):
+        super().__init__(message)
+        self.status = status
 
 
 def mode_addon():
@@ -132,6 +139,17 @@ def climat(reglages, cache_secondes=30):
 
 def capteurs_disponibles(reglages):
     """Liste des capteurs de température / humidité, pour les menus des réglages."""
+    capteurs = []
+    for e in _etats_disponibles(reglages):
+        attrs = e.get("attributes", {})
+        if e["entity_id"].startswith("sensor.") and attrs.get("device_class") in ("temperature", "humidity"):
+            capteurs.append({"entity_id": e["entity_id"], "nom": attrs.get("friendly_name", e["entity_id"]),
+                             "type": attrs["device_class"], "etat": e.get("state"),
+                             "unite": attrs.get("unit_of_measurement", "")})
+    return sorted(capteurs, key=lambda c: (c["type"], c["nom"].lower()))
+
+
+def _etats_disponibles(reglages):
     url, jeton = connexion(reglages)
     if not url:
         return []
@@ -141,11 +159,48 @@ def capteurs_disponibles(reglages):
             etats = json.loads(rep.read().decode())
     except (urllib.error.URLError, OSError, ValueError):
         return []
-    capteurs = []
-    for e in etats:
-        attrs = e.get("attributes", {})
-        if e["entity_id"].startswith("sensor.") and attrs.get("device_class") in ("temperature", "humidity"):
-            capteurs.append({"entity_id": e["entity_id"], "nom": attrs.get("friendly_name", e["entity_id"]),
-                             "type": attrs["device_class"], "etat": e.get("state"),
-                             "unite": attrs.get("unit_of_measurement", "")})
-    return sorted(capteurs, key=lambda c: (c["type"], c["nom"].lower()))
+    return etats if isinstance(etats, list) else []
+
+
+def _flash_disponible(etat):
+    fonctions = etat.get("attributes", {}).get("supported_features")
+    return type(fonctions) is int and bool(fonctions & _FLASH_LED)
+
+
+def eclairage_disponible(reglages, autorisees):
+    if not autorisees:
+        return []
+    cibles = []
+    for e in _etats_disponibles(reglages):
+        entity_id = e["entity_id"]
+        if entity_id not in autorisees:
+            continue
+        if entity_id.startswith("script.") or (entity_id.startswith("light.") and _flash_disponible(e)):
+            cibles.append({"entity_id": entity_id, "nom": e.get("attributes", {}).get("friendly_name") or entity_id})
+    return sorted(cibles, key=lambda c: c["nom"].casefold())
+
+
+def signaler_led(reglages, entity_id):
+    url, jeton = connexion(reglages)
+    if not url:
+        raise EclairageErreur("Connectez d’abord Tessvine à Home Assistant.", 422)
+    domaine = "script" if entity_id.startswith("script.") else "light"
+    try:
+        etat = lire_etat(url, jeton, entity_id)
+        if etat.get("state") not in ("on", "off"):
+            raise EclairageErreur("Cette zone LED est indisponible dans Home Assistant.", 422)
+        if domaine == "light" and not _flash_disponible(etat):
+            raise EclairageErreur("Cette lumière ne sait pas clignoter directement. Utilisez un script Home Assistant.", 422)
+        corps = {"entity_id": entity_id, **({"flash": "short"} if domaine == "light" else {})}
+        req = urllib.request.Request(f"{url}/services/{domaine}/turn_on", method="POST",
+                                     headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"},
+                                     data=json.dumps(corps).encode())
+        with urllib.request.urlopen(req, timeout=5):
+            pass
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code == 404:
+            raise EclairageErreur("Entité LED introuvable dans Home Assistant.", 422) from None
+        raise EclairageErreur("Home Assistant a refusé la commande LED.") from None
+    except (OSError, ValueError):
+        raise EclairageErreur("Home Assistant n’a pas répondu à la commande LED.") from None

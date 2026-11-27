@@ -1066,6 +1066,41 @@ def lire_cave(db, cave_id):
 CHAMPS_CAPTEURS = ("capteur_temperature", "capteur_humidite")
 
 
+def _verifier_led(valeur):
+    if not isinstance(valeur, str) or (valeur and not re.fullmatch(r"(?:light|script)\.[a-z0-9_]{1,240}", valeur)):
+        raise ErreurAPI("Choisissez une entité light.* ou script.* pour cette zone LED.")
+    return valeur
+
+
+def regler_eclairage(db, cave_id, zones):
+    if not isinstance(zones, dict) or not zones:
+        raise ErreurAPI("Indiquez les zones LED à configurer.")
+    with db.transaction() as conn:
+        cave = conn.execute("SELECT parent_id FROM caves WHERE id = ?", (cave_id,)).fetchone()
+        if cave is None:
+            raise ErreurAPI("Cave introuvable", 404)
+        if cave["parent_id"] is not None:
+            raise ErreurAPI("Configurez l’éclairage depuis la cave principale.")
+        ids = {str(r[0]): r[0] for r in conn.execute("SELECT id FROM caves WHERE id = ? OR parent_id = ?", (cave_id, cave_id))}
+        if not zones.keys() <= ids.keys():
+            raise ErreurAPI("Une zone LED n’appartient pas à cette cave.")
+        affectations = {k: _verifier_led(v) for k, v in zones.items()}
+        conn.executemany("UPDATE caves SET led_entite = ? WHERE id = ?", ((v, ids[k]) for k, v in affectations.items()))
+    return {"zones": affectations}
+
+
+def led_pour_localiser(db, cave_id, vin_id):
+    if type(vin_id) is not int or not 0 < vin_id < 2**63:
+        raise ErreurAPI("Référence de bouteille invalide.")
+    zone = db.one("""SELECT c.led_entite, EXISTS(SELECT 1 FROM bouteilles b WHERE b.cave_id = c.id AND b.vin_id = ?) AS contient
+                     FROM caves c WHERE c.id = ?""", (vin_id, cave_id))
+    if zone is None:
+        raise ErreurAPI("Cave introuvable", 404)
+    if not zone["contient"] or not zone["led_entite"]:
+        raise ErreurAPI("Aucune zone LED configurée pour cette bouteille à cet emplacement.", 409)
+    return _verifier_led(zone["led_entite"])
+
+
 def _verifier_capteur(champ, valeur):
     if not isinstance(valeur, str) or (valeur != "" and not re.fullmatch(r"sensor\.[a-z0-9_]+", valeur)):
         raise ErreurAPI(f"{champ} : un identifiant sensor.* ou une chaîne vide est attendu")
@@ -1688,6 +1723,7 @@ def importer_json(db, donnees):
                         if champ in ligne:
                             ligne[champ] = _nettoyer_champ_boisson(champ, ligne[champ])
                 elif t == "caves":
+                    _verifier_led(ligne.get("led_entite", ""))
                     for champ in CHAMPS_CAPTEURS:
                         capteur = _verifier_capteur(champ, ligne.get(champ, ""))
                         if capteur and ligne.get("parent_id") is not None:

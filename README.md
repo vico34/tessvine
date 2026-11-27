@@ -177,6 +177,15 @@ Sans le module complémentaire, renseignez aussi l'adresse de Home Assistant et 
 
 Astuce : sur téléphone, utilisez *Ajouter à l'écran d'accueil* depuis le navigateur pour avoir la cave comme une application.
 
+### Retrouver une bouteille avec un ruban LED
+
+1. Ajoutez le ruban à **Home Assistant**. Pour éclairer indépendamment plusieurs étagères avec un seul ruban, il faut un ruban adressable et un contrôleur qui expose les zones séparément, par exemple des segments WLED.
+2. Dans la configuration du **module complémentaire Tessvine**, définissez une clé `api_key` et renseignez `led_entities` avec les entités autorisées, séparées par des virgules, par exemple `light.cave, script.tessvine_etagere_1`. En installation autonome, utilisez `CAVE_API_KEY` et `CAVE_LED_ENTITIES`. Redémarrez Tessvine après une modification de cette liste.
+3. Dans **Plan de cave → Configurer les LED**, associez à chaque casier ou étagère une entité autorisée. La clé Tessvine est requise pour modifier les associations ou restaurer une sauvegarde qui en contient. Pour un `light.*` natif, vérifiez que le flash est temporaire et ne change pas l’état initial, en testant avec la lumière allumée puis éteinte. Sinon, utilisez un script dédié qui restaure l’état.
+4. Dans la collection ou sur la fiche, choisissez **Localiser**, puis **Faire clignoter** en regard du casier voulu. La commande ne modifie pas le stock. Via l’interface intégrée Home Assistant (Ingress), les membres du foyer peuvent lancer une signalisation déjà configurée sans saisir la clé.
+
+Pour WLED ou une lumière sans commande de flash, utilisez [un script Home Assistant par segment](docs/led-wled.md). Réservez les scripts associés à la signalisation lumineuse.
+
 ---
 
 ### Gérer les bières

@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 1.28.5 — localisation par zone LED (fork vico34)
+
+- Associez un casier ou une étagère à une lumière ou à un script Home Assistant autorisé. Depuis **Localiser**, faites clignoter la zone choisie sans modifier le stock.
+- Configurez une clé Tessvine et la liste `led_entities` dans le module complémentaire. Un exemple de script par segment WLED se trouve dans `docs/led-wled.md`.
+
 ## 1.28.4 — scan et type de boisson (fork vico34)
 
 - **Envies** : scannez un code-barres pour préremplir le nom, les détails et le type de boisson, sans toucher au stock. Un autre code remplace le brouillon.

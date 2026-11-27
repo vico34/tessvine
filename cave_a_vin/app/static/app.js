@@ -2400,6 +2400,7 @@ async function pageCaves(main, id, params) {
   const parId = new Map(toutesBouteilles.map((b) => [b.id, b]));
   const casierDe = (b) => casiers.find((x) => x.id === b.cave_id) || c;
   const surligne = +new URLSearchParams(params).get("vin") || null;
+  const zonesLed = [];
   const capacite = casiers.reduce((n, x) => n + x.capacite, 0);
   const rangees = toutesBouteilles.filter((b) => b.rangee);
   const occupees = rangees.length;
@@ -2471,12 +2472,14 @@ async function pageCaves(main, id, params) {
     if (location.hash !== hashPlan) return;
     if (vin) {
       const ici = toutesBouteilles.filter((b) => b.vin_id === surligne);
+      zonesLed.push(...casiers.filter((k) => k.led_entite && k.bouteilles.some((b) => b.vin_id === surligne)));
       const ailleurs = {};
       vin.bouteilles.filter((b) => b.cave_racine && b.cave_racine !== c.id).forEach((b) => { ailleurs[b.cave_racine] = ailleurs[b.cave_racine] || { nom: b.cave_nom, n: 0 }; ailleurs[b.cave_racine].n++; });
       const positions = ici.filter((b) => b.rangee).map((b) => `<span class="position">${plusieurs && b.cave_id !== c.id ? esc(nomCasier(casierDe(b))) + " · " : ""}${positionCase(b)}</span>`).join(" ");
       bandeau = `<div class="carte bandeau-localisation" role="status">${ICONE_LOCALISER}
         <div class="grandit"><b>${titreVin(vin)}</b><div class="muted petit-texte" style="margin-top:3px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">${ici.length ? `${pluriel(ici.length, "bouteille")} ${ici.length > 1 ? "clignotent" : "clignote"} dans cette cave ${positions}` : "Aucune bouteille dans cette cave"}${Object.entries(ailleurs).map(([cid, a]) => ` · <a href="#/caves/${cid}?vin=${vin.id}">${pluriel(a.n, "autre")} dans ${esc(a.nom)}</a>`).join("")}</div></div>
-        <a class="bouton petit" href="#/vins/${vin.id}">Fiche</a><a class="bouton petit" href="#/caves/${c.id}">Arrêter</a></div>`;
+        <div class="actions">${zonesLed.map((k) => `<button type="button" class="bouton petit" id="localiser-led-${k.id}">Faire clignoter · <span translate="no">${esc(nomCasier(k))}</span></button>`).join("")}
+        <a class="bouton petit" href="#/vins/${vin.id}">Fiche</a><a class="bouton petit" href="#/caves/${c.id}">Arrêter</a></div></div>`;
     }
   }
   const vrac = c.bouteilles.filter((b) => !b.rangee);
@@ -2489,7 +2492,7 @@ async function pageCaves(main, id, params) {
         <h2>${esc(c.nom)}</h2>
         <div class="remplissage">${capacite ? `<span class="jauge" aria-hidden="true"><span style="width:${pourcent}%"></span></span>${occupees} / ${capacite} emplacements occupés${plusieurs ? ` · ${pluriel(disposition.length, "casier")}` : ` · ${c.rangees} rangées × ${c.colonnes} colonnes`}` : pluriel(c.bouteilles.length, "bouteille") + " (rangement libre)"}</div>
         ${c.description ? `<p class="muted petit-texte" style="margin:6px 0 0">${esc(c.description)}</p>` : ""}</div>
-        <div class="actions">${c.capacite ? `<button class="bouton petit" id="etagere">${ic("plus")} Rangée</button>` : ""}<button class="bouton petit" id="modifier">${ic("crayon")} Modifier</button><button class="bouton petit discret" id="supprimer" title="Supprimer la cave">${ic("poubelle")}<span class="seul-texte">Supprimer</span></button></div></div>
+        <div class="actions">${c.capacite ? `<button class="bouton petit" id="etagere">${ic("plus")} Rangée</button>` : ""}<button class="bouton petit" id="regler-led" type="button">Configurer les LED</button><button class="bouton petit" id="modifier">${ic("crayon")} Modifier</button><button class="bouton petit discret" id="supprimer" title="Supprimer la cave">${ic("poubelle")}<span class="seul-texte">Supprimer</span></button></div></div>
       <section class="climat-cave" aria-labelledby="titre-climat-cave">
         <div class="climat-cave-tete"><h3 id="titre-climat-cave">Climat de la cave</h3>
         <button class="bouton petit" id="regler-capteurs" type="button">${ic("thermometre")} Configurer les capteurs</button></div>
@@ -2503,6 +2506,39 @@ async function pageCaves(main, id, params) {
       ${!c.bouteilles.length && !c.capacite ? `<p class="muted">Aucune bouteille. Ajoutez-en depuis la fiche d'un vin.</p>` : ""}
     </section>`;
   $("#nouvelle", main).onclick = () => dialogueCave();
+  const boutonLed = $("#regler-led", main);
+  boutonLed.onclick = async () => {
+    if (boutonLed.disabled) return;
+    boutonLed.disabled = true;
+    try {
+      const entites = await api("GET", "ha/eclairage");
+      if (location.hash !== hashPlan || !boutonLed.isConnected || $("#dialogue").open) return;
+      dialogue(`<h2>Configurer les LED</h2>
+        <p class="muted">Associez à chaque zone une lumière qui accepte le flash ou un script Home Assistant dédié au clignotement. Laissez le champ vide pour désactiver cette zone.</p>
+        <datalist id="entites-led">${entites.map((e) => `<option value="${esc(e.entity_id)}">${esc(e.nom)}</option>`).join("")}</datalist>
+        <div class="form">${casiers.map((k) => `<label class="large"><span translate="no">${esc(nomCasier(k))}</span><input name="${k.id}" list="entites-led" value="${esc(k.led_entite || "")}" placeholder="light.zone_led / script.zone_led" autocomplete="off" spellcheck="false"></label>`).join("")}</div>
+        <div class="actions"><button class="bouton" type="button" data-fermer>Annuler</button><button class="bouton primaire" type="submit">Enregistrer</button></div>`,
+      { onSubmit: async (data) => {
+        const zones = Object.fromEntries(casiers.map((k) => [k.id, data[k.id].trim()]));
+        await api("PUT", `caves/${c.id}/eclairage`, { zones });
+        toast(I18N.t("Zones LED enregistrées"));
+        if (location.hash === hashPlan) route();
+      } });
+    } catch (err) { toast(I18N.t(err.message), true); }
+    finally { boutonLed.disabled = false; }
+  };
+  zonesLed.forEach((k) => {
+    const bouton = $(`#localiser-led-${k.id}`, main);
+    bouton.onclick = async () => {
+      if (bouton.disabled || location.hash !== hashPlan) return;
+      bouton.disabled = true;
+      try {
+        await api("POST", `caves/${k.id}/localiser-led`, { vin_id: surligne });
+        toast(I18N.t("Commande LED envoyée"));
+      } catch (err) { toast(I18N.t(err.message), true); }
+      finally { bouton.disabled = false; }
+    };
+  });
   // « Modifier » ouvre le réglage complet du casier principal (nom, disposition, rangs derrière) quand la cave a un plan
   $("#modifier", main).onclick = () => { const b = $("[data-modifier-casier]", main); b ? b.click() : dialogueCave(c); };
   const boutonEtagere = $("#etagere", main);

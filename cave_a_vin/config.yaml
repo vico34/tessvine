@@ -1,5 +1,5 @@
 name: Tessvine
-version: "1.28.4"
+version: "1.28.5"
 slug: cave_a_vin
 description: Gérez votre cave à vin (inventaire, plan de cave, garde, dégustations) directement dans Home Assistant
 url: https://github.com/vico34/tessvine
@@ -27,7 +27,9 @@ ports_description:
   8099/tcp: Accès direct à la cave depuis le réseau local (facultatif, l'accès par Home Assistant suffit)
 options:
   api_key: ""
+  led_entities: ""
   log_level: info
 schema:
   api_key: password?
+  led_entities: str?
   log_level: list(debug|info|warning|error)?

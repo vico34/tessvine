@@ -76,6 +76,34 @@ function app(overrides = {}, lang = 'fr') {
   return { main, plan, calls, dialogs, location, run };
 }
 
+test('LED settings save independent assignments without activating any light', async () => {
+  const etagere = { ...caves[2], capacite: 0, bouteilles: [], led_entite: 'script.etagere' };
+  const { main, plan, dialogs, calls, run } = app({ 'ha/eclairage': () => [{ entity_id: 'light.garage', nom: '<Garage>' }],
+    'caves/1': () => ({ ...caves[0], capacite: 0, bouteilles: [], etageres: [etagere] }), 'caves/1/eclairage': () => ({}) });
+  run('route = () => {}');
+  await plan(1);
+  assert.equal(calls.some(([, url]) => url === 'ha/eclairage'), false);
+  await main.querySelector('#regler-led').onclick();
+  assert.match(dialogs[0].html, /&lt;Garage&gt;/);
+  assert.match(dialogs[0].html, /name="3"[^>]*value="script.etagere"/);
+  await dialogs[0].onSubmit({ 1: ' light.garage ', 3: 'script.etagere' });
+  assert.deepEqual(calls.at(-1), ['PUT', 'caves/1/eclairage', { zones: { 1: 'light.garage', 3: 'script.etagere' } }]);
+  assert.ok(calls.every(([m]) => m !== 'POST'));
+});
+
+test('locating a bottle flashes only the selected equipped shelf and only after a click', async () => {
+  const b = { id: 42, vin_id: 7, cave_id: 3, cave_racine: 1, nom: 'Cuvée' };
+  const etagere = { ...caves[2], capacite: 0, bouteilles: [b], led_entite: 'script.etagere' };
+  const { main, plan, calls } = app({
+    'caves/1': () => ({ ...caves[0], capacite: 0, bouteilles: [], etageres: [etagere], led_entite: 'light.autre' }),
+    'vins/7': () => ({ id: 7, nom: 'Cuvée', bouteilles: [b] }), 'caves/3/localiser-led': () => ({ ok: true }) });
+  await plan(1, 'vin=7');
+  assert.equal(main.querySelector('#localiser-led-1'), null);
+  assert.ok(calls.every(([m]) => m !== 'POST'));
+  await main.querySelector('#localiser-led-3').onclick();
+  assert.deepEqual(calls.filter(([m]) => m === 'POST'), [['POST', 'caves/3/localiser-led', { vin_id: 7 }]]);
+});
+
 test('the plan shows only the selected physical cave’s measurements', async () => {
   const { main, plan, calls } = app();
   await plan(1);

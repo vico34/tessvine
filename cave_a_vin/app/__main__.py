@@ -50,7 +50,7 @@ def main():
     api_key = opts.get("api_key") or os.environ.get("CAVE_API_KEY") or ""
 
     db = Database(dossier / "cave.db")
-    application = Application(db, dossier, api_key)
+    application = Application(db, dossier, api_key, led_entities=opts.get("led_entities"))
     serveur = creer_serveur(application, port=port)
     application.planificateur.demarrer()  # estimation mensuelle de la garde par l'IA
     application.surveillance.demarrer()  # notifications de fin de garde

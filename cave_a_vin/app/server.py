@@ -583,6 +583,45 @@ def _capteurs(app, req):
     return ha.capteurs_disponibles(app.reglages())
 
 
+@route("GET", "api/ha/eclairage")
+def _eclairage_disponible(app, req):
+    _exiger_admin_led(app, req)
+    return ha.eclairage_disponible(app.reglages(), app.led_entities)
+
+
+def _exiger_admin_led(app, req):
+    if not app.api_key:
+        raise ErreurAPI("Configurez une clé d’API Tessvine pour administrer les LED.", 403)
+    if not req.admin_led:
+        raise ErreurAPI("Clé d’API requise pour administrer les LED.", 401)
+
+
+def _verifier_cibles_led(app, cibles):
+    if any(not isinstance(cible, str) or (cible and cible not in app.led_entities) for cible in cibles):
+        raise ErreurAPI("Cette entité n’est pas dans la liste des LED autorisées.")
+
+
+@route("PUT", r"api/caves/(\d+)/eclairage")
+def _regler_eclairage(app, req, cave_id):
+    _exiger_admin_led(app, req)
+    zones = req.json().get("zones")
+    if isinstance(zones, dict):
+        _verifier_cibles_led(app, zones.values())
+    return cave.regler_eclairage(app.db, int(cave_id), zones)
+
+
+@route("POST", r"api/caves/(\d+)/localiser-led")
+def _localiser_led(app, req, cave_id):
+    entity_id = cave.led_pour_localiser(app.db, int(cave_id), req.json().get("vin_id"))
+    if entity_id not in app.led_entities:
+        raise ErreurAPI("Cette entité n’est pas dans la liste des LED autorisées.", 403)
+    try:
+        ha.signaler_led(app.reglages(), entity_id)
+    except ha.EclairageErreur as e:
+        raise ErreurAPI(str(e), e.status) from None
+    return {"ok": True}
+
+
 @route("PUT", r"api/caves/(\d+)/filtre")
 def _regler_filtre(app, req, cave_id):
     cave.regler_filtre(app.db, int(cave_id), req.json())
@@ -630,15 +669,23 @@ def _import_csv(app, req):
 
 @route("POST", "api/import.json")
 def _import_json(app, req):
-    return cave.importer_json(app.db, req.json())
+    donnees = req.json()
+    zones = donnees.get("caves")
+    if isinstance(zones, list):
+        cibles = [zone.get("led_entite", "") for zone in zones if isinstance(zone, dict)]
+        if any(cible != "" for cible in cibles):
+            _exiger_admin_led(app, req)
+            _verifier_cibles_led(app, cibles)
+    return cave.importer_json(app.db, donnees)
 
 
 # --------------------------------------------------------------------------- serveur
 
 class Requete:
-    def __init__(self, query, corps):
+    def __init__(self, query, corps, *, admin_led=False):
         self.query = {k: v[-1] for k, v in query.items()}
         self.corps = corps
+        self.admin_led = admin_led
 
     def json(self):
         if not self.corps:
@@ -693,10 +740,17 @@ class Handler(BaseHTTPRequestHandler):
             # api/health (simple « ok », sans données) reste accessible sans clé : healthcheck de Docker
             if chemin != "api/health" and not self._autorise(query):
                 raise ErreurAPI("Clé d'API manquante ou invalide", 401)
+            if chemin == "api/ha/eclairage" or re.fullmatch(r"api/caves/\d+/(?:eclairage|localiser-led)", chemin):
+                if not self.app.api_key and self.client_address[0] != INGRESS_IP:
+                    raise ErreurAPI("Pour utiliser l’éclairage hors de Home Assistant, configurez une clé d’API Tessvine.", 403)
+                if methode in ("PUT", "POST") and self.headers.get_content_type() != "application/json":
+                    raise ErreurAPI("Une requête JSON est attendue pour commander l’éclairage.", 415)
             longueur = int(self.headers.get("Content-Length") or 0)
             if longueur > TAILLE_MAX:
                 raise ErreurAPI("Requête trop volumineuse", 413)
-            req = Requete(query, self.rfile.read(longueur) if longueur else b"")
+            cle_admin = self.headers.get("X-API-Key") or ""
+            admin_led = bool(self.app.api_key) and hmac.compare_digest(cle_admin.encode(), self.app.api_key.encode())
+            req = Requete(query, self.rfile.read(longueur) if longueur else b"", admin_led=admin_led)
             for m, motif, fn in ROUTES:
                 trouve = motif.match(chemin)
                 if trouve and m == methode:
@@ -748,9 +802,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Application:
-    def __init__(self, db, dossier_donnees, api_key=""):
+    def __init__(self, db, dossier_donnees, api_key="", *, led_entities=None):
         self.db = db
         self.api_key = api_key
+        cibles = os.environ.get("CAVE_LED_ENTITIES", "") if led_entities is None else led_entities
+        self.led_entities = frozenset(cible for cible in re.split(r"[\s,]+", cibles)
+                                     if re.fullmatch(r"(?:light|script)\.[a-z0-9_]{1,240}", cible))
         self.photos = Path(dossier_donnees) / "photos"
         self.photos.mkdir(parents=True, exist_ok=True)
         self.atelier = photo.Atelier(dossier_donnees, STATIC / "fonds",
