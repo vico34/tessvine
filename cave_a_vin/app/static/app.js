@@ -10,10 +10,11 @@ const dateFr = (d) => d ? new Date(d.length === 10 ? d + "T12:00:00" : d).toLoca
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const pluriel = (n, mot, motPluriel) => `${nombre(n)} ${n > 1 ? (motPluriel || mot + "s") : mot}`;
 const COULEURS_CSS = ["rouge", "blanc", "rose", "effervescent", "liquoreux", "autre"];
-const TYPES_BOISSON = { vin: "Vin", biere: "Bière", spiritueux: "Spiritueux" };
+const TYPES_BOISSON = { vin: "Vin", biere: "Bière", spiritueux: "Spiritueux", softs: "Softs" };
 const estBiere = (v) => v.type_boisson === "biere";
 const estSpiritueux = (v) => v.type_boisson === "spiritueux";
-const estVin = (v) => !estBiere(v) && !estSpiritueux(v);
+const estSoft = (v) => v.type_boisson === "softs";
+const estVin = (v) => !estBiere(v) && !estSpiritueux(v) && !estSoft(v);
 // signes typographiques (jamais d'émoji : ils s'affichent en couleur sur iPhone)
 const ICONES_STATUT = { trop_jeune: "◷", a_boire: "✓", apogee: "★", declin: "↘\uFE0E", urgent: "!", depasse: "✕", inconnu: "?" };
 
@@ -86,6 +87,7 @@ function toast(message, erreur = false, duree, action) {
 const pastille = (couleur) => `<span class="pastille ${esc(couleur)}" title="${esc(REF.couleurs[couleur] || couleur)}"></span>`;
 const badgeStatut = (s) => `<span class="statut ${esc(s)}"><span aria-hidden="true">${ICONES_STATUT[s] || ""}</span>${esc(REF.statuts[s] || s)}</span>`;
 const badgeBiere = () => `<span class="statut type-biere">Bière</span>`;
+const badgeSoft = () => `<span class="statut">${esc(I18N.t("Softs"))}</span>`;
 const badgeSpiritueux = () => `<span class="statut type-spiritueux">Spiritueux</span>`;
 const dateLimite = (v) => v.date_limite ? `<time datetime="${esc(v.date_limite)}">${esc(dateFr(v.date_limite))}</time>` : "";
 const etoiles = (n) => n == null ? "" : `<span class="etoiles" title="${n} / 5">${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}</span>`;
@@ -763,11 +765,11 @@ async function pageVins(main) {
   const ddms = { a_surveiller: "Bières à surveiller", proche: "DDM dans les 30 jours", depassee: "DDM dépassée", sans_date: "Sans DDM" };
   const puceCouleur = (k, libelle) => `<button type="button" class="puce${filtresVins.couleur === k ? " actif" : ""}" data-couleur="${esc(k)}" aria-pressed="${filtresVins.couleur === k}">${k ? pastille(k) : ""}${esc(libelle)}</button>`;
   main.innerHTML = `
-    ${enTete("Collection", "Vins, bières et spiritueux", `<button class="bouton" id="scan-reference">${ic("code-barres")} Scanner le code-barres</button><a class="bouton primaire" href="#/ajouter">${ic("plus")} Ajouter une référence</a>`)}
+    ${enTete("Collection", "Vins, bières, spiritueux et softs", `<button class="bouton" id="scan-reference">${ic("code-barres")} Scanner le code-barres</button><a class="bouton primaire" href="#/ajouter">${ic("plus")} Ajouter une référence</a>`)}
     <div class="barre-filtres">
     <div class="filtres">
       <label class="recherche">${ic("recherche")}<input type="search" name="q" placeholder="Nom, producteur, code-barres…" value="${esc(filtresVins.q)}" aria-label="Rechercher"></label>
-      <select name="type_boisson" aria-label="Type de boisson">${options({ vin: "Vins", biere: "Bières", spiritueux: "Spiritueux" }, filtresVins.type_boisson, "Toutes les boissons")}</select>
+      <select name="type_boisson" aria-label="Type de boisson">${options({ vin: "Vins", biere: "Bières", spiritueux: "Spiritueux", softs: "Softs" }, filtresVins.type_boisson, "Toutes les boissons")}</select>
       <select name="statut" aria-label="Garde">${options(statuts, filtresVins.statut, "Toutes gardes")}</select>
       <select name="ddm" aria-label="Durabilité minimale" hidden>${options(ddms, filtresVins.ddm, "Toutes les DDM")}</select>
       <select name="cave_id" aria-label="Cave">${options(Object.fromEntries(caves.filter((c) => !c.parent_id).map((c) => [c.id, c.nom])), filtresVins.cave_id, "Toutes caves")}</select>
@@ -838,7 +840,7 @@ async function pageVins(main) {
           ${accroche ? `<span class="appellation tronque">${esc(accroche)}</span>` : ""}
           <span class="nom">${v.favori ? `<span class="coeur" aria-label="Favori">♥</span>` : ""}${titreVin(v)}</span>
           <span class="details tronque">${!vin ? esc(details.join(" · ")) : `<span class="pastille ${esc(v.couleur)}"></span> <span>${esc(REF.couleurs[v.couleur] || "")}</span>${details.length ? " · " + esc([...new Set(details)].join(" · ")) : ""}`}</span>
-          <span class="pied">${spiritueux ? badgeSpiritueux() : biere ? `${badgeBiere()}${v.date_limite ? `<span class="garde" title="À consommer de préférence avant le">${dateLimite(v)}</span>` : ""}` : `${badgeStatut(v.statut)}${garde ? `<span class="garde" title="Fenêtre de dégustation">${garde}</span>` : ""}`}</span></div>
+          <span class="pied">${estSoft(v) ? badgeSoft() : spiritueux ? badgeSpiritueux() : biere ? `${badgeBiere()}${v.date_limite ? `<span class="garde" title="À consommer de préférence avant le">${dateLimite(v)}</span>` : ""}` : `${badgeStatut(v.statut)}${garde ? `<span class="garde" title="Fenêtre de dégustation">${garde}</span>` : ""}`}</span></div>
         <div class="stock chiffre">${v.stock}<small>${v.stock > 1 ? "bouteilles" : "bouteille"}</small></div>
         ${v.stock ? `<span class="localiser" role="button" tabindex="0" data-localiser="${v.id}" aria-label="Localiser ${esc(v.nom)} dans la cave" title="Localiser dans la cave">${ICONE_LOCALISER}</span>` : ""}
       </a>`;
@@ -1021,7 +1023,7 @@ async function pageVin(main, id) {
               <h1>${v.favori ? `<span style="color:var(--accent-lien);font-size:.7em;vertical-align:.15em" aria-label="Favori">♥</span> ` : ""}${esc(v.nom)}${vin && v.millesime ? ` <span class="millesime">${esc(v.millesime)}</span>` : ""}</h1>
               ${v.domaine ? `<div class="sous-titre">${esc(v.domaine)}</div>` : ""}
               ${v.note_perso ? `<p class="note-perso" role="note">${ic("epingle")} ${esc(v.note_perso)}${v.note_date ? ` · ${dateFr(v.note_date)}` : ""}</p>` : ""}
-              <div class="etiquettes">${spiritueux ? badgeSpiritueux() : biere ? badgeBiere() : `${pastille(v.couleur)} ${esc(v.couleur_label)} ${badgeStatut(v.statut)}`} ${v.note_moyenne != null ? etoiles(v.note_moyenne) : ""}</div></div>
+              <div class="etiquettes">${estSoft(v) ? badgeSoft() : spiritueux ? badgeSpiritueux() : biere ? badgeBiere() : `${pastille(v.couleur)} ${esc(v.couleur_label)} ${badgeStatut(v.statut)}`} ${v.note_moyenne != null ? etoiles(v.note_moyenne) : ""}</div></div>
             <div class="compteur" title="Bouteilles en cave">
               ${spiritueux ? "" : `<button class="bouton rond" id="moins" ${v.stock ? "" : "disabled"} aria-label="Sortir une bouteille">−</button>`}
               <div class="valeur" aria-label="bouteilles en cave">${v.stock}</div>
@@ -1044,7 +1046,7 @@ async function pageVin(main, id) {
         <div class="carte"><h2>Caractéristiques</h2><dl class="proprietes">
           ${spiritueux ? prop("Distillerie", esc(v.domaine)) + prop("Catégorie de spiritueux", esc(v.categorie_spiritueux)) + prop("Contenance", v.contenance_ml ? ml(v.contenance_ml) : "")
             : biere ? prop("Brasserie", esc(v.domaine)) + prop("Style de bière", esc(v.style_biere)) + prop("DDM de référence", dateLimite(v))
-            : prop("Appellation", esc(v.appellation)) + prop("Cépages", esc(v.cepages))}
+            : vin ? prop("Appellation", esc(v.appellation)) + prop("Cépages", esc(v.cepages)) : prop("Producteur", esc(v.domaine))}
           ${prop("Région", esc(v.region))}${prop("Pays", esc(v.pays))}
           ${spiritueux ? "" : prop("Format", esc(v.format))}${prop("Degré", v.degre != null ? v.degre + " %" : "")}
           ${prop("Prix d'achat", v.prix_achat != null ? euros(v.prix_achat) : "")}${prop("Valeur estimée", v.valeur != null ? euros(v.valeur) : "")}
@@ -1091,7 +1093,7 @@ async function pageVin(main, id) {
   $("#supprimer", main).onclick = async () => {
     if (await confirmer(`Supprimer définitivement « ${v.nom} » et ses ${v.stock} bouteille(s) ? L'historique des dégustations est conservé.`, "Supprimer")) {
       await api("DELETE", `vins/${v.id}`);
-      toast(spiritueux ? "Spiritueux supprimé" : biere ? "Bière supprimée" : "Vin supprimé");
+      toast(estSoft(v) ? "Soft supprimé" : spiritueux ? "Spiritueux supprimé" : biere ? "Bière supprimée" : "Vin supprimé");
       location.hash = "#/vins";
     }
   };
@@ -1153,6 +1155,7 @@ function donneesBoisson(data, avant) {
   }
   const sansSpiritueux = avant && estSpiritueux(avant) ? { contenance_ml: null, categorie_spiritueux: "" } : {};
   if (estBiere(data)) return { ...data, ...sansGarde, ...sansSpiritueux };
+  if (estSoft(data)) return { ...data, ...sansGarde, ...sansBiere, ...sansSpiritueux };
   return { ...data, type_boisson: "vin", ...sansBiere, ...sansSpiritueux };
 }
 
@@ -1190,7 +1193,7 @@ async function pageFormulaire(main, id, params = "") {
   const a = REF.autocompletion;
   const champ = (nom, libelle, attrs = "", reserve = "") => `<label${reserve ? ` data-boisson="${reserve}"` : ""}>${libelle}<input name="${nom}" value="${esc(v[nom])}" ${attrs}></label>`;
   main.innerHTML = `
-    ${lienRetour(id ? `#/vins/${id}` : "#/vins", id ? (estSpiritueux(v) ? "Fiche du spiritueux" : estBiere(v) ? "Fiche de la bière" : "Fiche du vin") : "Collection")}
+    ${lienRetour(id ? `#/vins/${id}` : "#/vins", id ? (estSpiritueux(v) ? "Fiche du spiritueux" : estBiere(v) ? "Fiche de la bière" : estSoft(v) ? "Fiche du soft" : "Fiche du vin") : "Collection")}
     <div class="carte formulaire-vin"><span class="surtitre">${id ? esc(v.nom) : "Nouvelle référence"}</span><h1 id="titre-formulaire"></h1>
     ${!id && ajout?.source ? `<p class="muted">${{ off: "Fiche pré-remplie depuis Open Food Facts", ia: "Fiche pré-remplie par l'IA à partir de l'étiquette", photo: "Complétez la fiche de la bouteille photographiée" }[ajout.source] || ""} : vérifiez et complétez.</p>` : ""}
     ${brouillon ? `<div class="apercu-ajout"><img id="apercu" src="${avecCle(`api/brouillons/${brouillon.brouillon}/image?fond=${brouillon.fond || ""}&cadrage=${brouillon.cadrage || ""}`)}" alt="Photo de la bouteille">
@@ -1212,10 +1215,10 @@ async function pageFormulaire(main, id, params = "") {
         <label data-boisson="vin">Couleur<select name="couleur">${options(REF.couleurs, v.couleur)}</select></label>
         ${champ("millesime", "Millésime", `type="number" min="1800" max="${REF.annee + 1}" placeholder="Non millésimé"`, "vin")}
         ${champ("cepages", "Cépages", 'list="l-cepages" placeholder="Merlot, Cabernet franc"', "vin")}
-        ${champ("format", "Format", 'list="l-formats"', "vin biere")}
+        ${champ("format", "Format", 'list="l-formats"', "vin biere softs")}
         ${champ("degre", "Degré (%)", 'type="number" step="0.1" min="0" max="25"')}
         ${champ("code_barre", "Code-barres", 'inputmode="numeric" placeholder="Rempli par le scan"')}
-        <div data-boisson="biere spiritueux" style="align-self:end"><button class="bouton" type="button" id="scanner-formulaire">${ic("code-barres")} Scanner le code-barres</button></div>
+        <div data-boisson="biere spiritueux softs" style="align-self:end"><button class="bouton" type="button" id="scanner-formulaire">${ic("code-barres")} Scanner le code-barres</button></div>
       </fieldset>
       <fieldset><legend>Achat & valeur</legend>
         ${champ("prix_achat", `Prix d'achat (par bouteille)<small class="muted" translate="no"> ${I18N.devise}</small>`, 'type="number" step="0.01" min="0"')}
@@ -1258,17 +1261,18 @@ async function pageFormulaire(main, id, params = "") {
   const ajusterType = () => {
     const biere = form.type_boisson.value === "biere";
     const spiritueux = form.type_boisson.value === "spiritueux";
+    const soft = form.type_boisson.value === "softs";
     $$('[data-boisson]', form).forEach((el) => {
       const masque = !el.dataset.boisson.split(" ").includes(form.type_boisson.value);
       el.hidden = masque;
       $$("input, select, button", el).forEach((champ) => { champ.disabled = masque; });
     });
-    $("#titre-formulaire", main).textContent = id ? (spiritueux ? "Modifier le spiritueux" : biere ? "Modifier la bière" : "Modifier le vin")
-      : (spiritueux ? "Ajouter un spiritueux" : biere ? "Ajouter une bière" : "Ajouter un vin");
-    $("#libelle-nom", form).textContent = spiritueux ? "Nom du spiritueux *" : biere ? "Nom de la bière *" : "Nom de la cuvée *";
-    $("#libelle-domaine", form).textContent = spiritueux ? "Distillerie" : biere ? "Brasserie" : "Domaine / producteur";
-    $("#libelle-accords", form).textContent = spiritueux ? "Accords" : biere ? "Accords mets & bières" : "Accords mets & vins";
-    form.nom.placeholder = biere || spiritueux ? "" : "Château Margaux, Clos des Mouches…";
+    $("#titre-formulaire", main).textContent = id ? (spiritueux ? "Modifier le spiritueux" : biere ? "Modifier la bière" : soft ? "Modifier le soft" : "Modifier le vin")
+      : (spiritueux ? "Ajouter un spiritueux" : biere ? "Ajouter une bière" : soft ? "Ajouter un soft" : "Ajouter un vin");
+    $("#libelle-nom", form).textContent = spiritueux ? "Nom du spiritueux *" : biere ? "Nom de la bière *" : soft ? "Nom de la boisson *" : "Nom de la cuvée *";
+    $("#libelle-domaine", form).textContent = spiritueux ? "Distillerie" : biere ? "Brasserie" : soft ? "Producteur" : "Domaine / producteur";
+    $("#libelle-accords", form).textContent = spiritueux || soft ? "Accords" : biere ? "Accords mets & bières" : "Accords mets & vins";
+    form.nom.placeholder = biere || spiritueux || soft ? "" : "Château Margaux, Clos des Mouches…";
     form.degre.max = biere || spiritueux ? "100" : "25";
   };
   if (!id && !form.format.value) form.format.value = formatDefaut();

@@ -38,7 +38,7 @@ CHAMPS_TEXTE = ["nom", "domaine", "appellation", "region", "pays", "couleur", "c
                 "format", "fournisseur", "accords", "notes", "code_barre", "note_perso", "note_date"]
 CHAMPS_ENTIERS = ["millesime", "garde_debut", "garde_apogee", "garde_fin"]
 CHAMPS_REELS = ["degre", "prix_achat", "valeur"]
-TYPES_BOISSON = ("vin", "biere", "spiritueux")
+TYPES_BOISSON = ("vin", "biere", "spiritueux", "softs")
 CHAMPS_BOISSON = ("type_boisson", "style_biere", "date_limite", "categorie_spiritueux", "contenance_ml")
 JOURS_DDM_PROCHE = 30
 CHAMPS_VIN = CHAMPS_TEXTE + CHAMPS_ENTIERS + CHAMPS_REELS + ["favori"]
@@ -196,7 +196,7 @@ def annee_courante():
 
 def valider_type_boisson(valeur):
     if valeur not in TYPES_BOISSON:
-        raise ErreurAPI("Type de boisson inconnu : attendu vin, biere ou spiritueux")
+        raise ErreurAPI("Type de boisson inconnu : attendu vin, biere, spiritueux ou softs")
     return valeur
 
 
@@ -240,7 +240,7 @@ def _nettoyer_lot_biere(data):
     return (lot or "").strip() or None, ddm
 
 
-def nettoyer_vin(data, partiel=False):
+def nettoyer_vin(data, partiel=False, *, type_actuel=None):
     propre = {}
     for champ in (*CHAMPS_VIN, *CHAMPS_BOISSON):
         if partiel and champ not in data:
@@ -266,9 +266,13 @@ def nettoyer_vin(data, partiel=False):
         propre["couleur"] = propre["couleur"].lower() or "rouge"
         if propre["couleur"] not in COULEURS:
             raise ErreurAPI(f"Couleur inconnue : {propre['couleur']}")
+    if propre and propre.get("type_boisson", type_actuel) == "softs":
+        propre.update(couleur="autre", millesime=None, appellation="", cepages="",
+                      garde_debut=None, garde_apogee=None, garde_fin=None,
+                      style_biere="", date_limite=None, categorie_spiritueux="", contenance_ml=None)
     if not partiel:
         propre["pays"] = propre.get("pays") or "France"
-        propre["format"] = propre.get("format") or "75 cl"
+        propre["format"] = propre.get("format") or ("" if propre.get("type_boisson") == "softs" else "75 cl")
     return propre
 
 
@@ -492,7 +496,7 @@ def creer_vin(db, data):
 
 def modifier_vin(db, vin_id, data):
     actuel = lire_vin(db, vin_id, details=False)
-    vin = nettoyer_vin(data, partiel=True)
+    vin = nettoyer_vin(data, partiel=True, type_actuel=actuel["type_boisson"])
     if "garde_source" in data and data["garde_source"] in SOURCES_GARDE:
         vin["garde_source"] = data["garde_source"]
     elif any(c in vin and vin[c] != actuel[c] for c in CHAMPS_GARDE):

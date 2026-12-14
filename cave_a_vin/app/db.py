@@ -5,8 +5,8 @@ import sqlite3
 import threading
 from datetime import datetime
 
-TYPES_BOISSON = "CHECK (type_boisson IN ('vin', 'biere', 'spiritueux'))"
-ANCIEN_CHECK_BOISSON = re.compile(r"CHECK\s*\(\s*type_boisson\s+IN\s*\(\s*'vin'\s*,\s*'biere'\s*\)\s*\)", re.I)
+TYPES_BOISSON = "CHECK (type_boisson IN ('vin', 'biere', 'spiritueux', 'softs'))"
+ANCIEN_CHECK_BOISSON = re.compile(r"CHECK\s*\(\s*type_boisson\s+IN\s*\(\s*'vin'\s*,\s*'biere'(?:\s*,\s*'spiritueux')?\s*\)\s*\)", re.I)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rappels_fin (
@@ -125,10 +125,9 @@ class Database:
 
     def _migrer(self):
         """Ajoute les colonnes apparues après la première version."""
-        if "type_boisson" not in {r[1] for r in self.conn.execute("PRAGMA table_info(envies)")}:
-            self.conn.execute("ALTER TABLE envies ADD COLUMN type_boisson TEXT "
-                              "CHECK (type_boisson IN ('vin', 'biere', 'spiritueux'))")
         self._migrer_type_boisson()
+        if "type_boisson" not in {r[1] for r in self.conn.execute("PRAGMA table_info(envies)")}:
+            self.conn.execute(f"ALTER TABLE envies ADD COLUMN type_boisson TEXT {TYPES_BOISSON}")
         colonnes = {r[1] for r in self.conn.execute("PRAGMA table_info(vins)")}
         for nom, definition in (("code_barre", "TEXT NOT NULL DEFAULT ''"), ("photo_originale", "TEXT"),
                                 ("garde_source", "TEXT NOT NULL DEFAULT ''"), ("garde_ia_debut", "INTEGER"),
@@ -191,28 +190,33 @@ class Database:
             self.conn.execute("PRAGMA user_version = 3")
 
     def _migrer_type_boisson(self):
-        """Élargit l'ancien CHECK sans cascades ni renumérotation des vins."""
+        """Élargit les anciens CHECK sans cascades ni renumérotation."""
         conn = self.conn
-        sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'vins' AND type = 'table'").fetchone()[0]
-        nouveau_sql, changements = ANCIEN_CHECK_BOISSON.subn(TYPES_BOISSON, sql)
-        if not changements:
+        migrations = {}
+        for table in ("vins", "envies"):
+            sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = ? AND type = 'table'", (table,)).fetchone()[0]
+            nouveau_sql, changements = ANCIEN_CHECK_BOISSON.subn(TYPES_BOISSON, sql)
+            if changements:
+                migrations[table] = nouveau_sql[nouveau_sql.index("("):]
+        if not migrations:
             return
-        conn.execute("PRAGMA foreign_keys = OFF")  # doit précéder BEGIN ; le DROP ne doit pas cascader
+        conn.execute("PRAGMA foreign_keys = OFF")
         try:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                objets = conn.execute("SELECT sql FROM sqlite_master WHERE tbl_name = 'vins' "
-                                      "AND type IN ('index', 'trigger') AND sql IS NOT NULL").fetchall()
-                sequence = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'vins'").fetchone()
-                conn.execute("CREATE TABLE vins_nouveau " + nouveau_sql[nouveau_sql.index("("):])
-                conn.execute("INSERT INTO vins_nouveau SELECT * FROM vins")
-                conn.execute("DROP TABLE vins")
-                conn.execute("ALTER TABLE vins_nouveau RENAME TO vins")
-                if sequence:
-                    conn.execute("DELETE FROM sqlite_sequence WHERE name = 'vins'")
-                    conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('vins', ?)", (sequence[0],))
-                for objet in objets:
-                    conn.execute(objet[0])
+                for table, definition in migrations.items():
+                    objets = conn.execute("SELECT sql FROM sqlite_master WHERE tbl_name = ? "
+                                          "AND type IN ('index', 'trigger') AND sql IS NOT NULL", (table,)).fetchall()
+                    sequence = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = ?", (table,)).fetchone()
+                    conn.execute(f"CREATE TABLE {table}_nouveau {definition}")
+                    conn.execute(f"INSERT INTO {table}_nouveau SELECT * FROM {table}")
+                    conn.execute(f"DROP TABLE {table}")
+                    conn.execute(f"ALTER TABLE {table}_nouveau RENAME TO {table}")
+                    if sequence:
+                        conn.execute("DELETE FROM sqlite_sequence WHERE name = ?", (table,))
+                        conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, sequence[0]))
+                    for objet in objets:
+                        conn.execute(objet[0])
         finally:
             conn.execute("PRAGMA foreign_keys = ON")
 

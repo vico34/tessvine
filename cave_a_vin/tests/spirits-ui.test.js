@@ -216,3 +216,17 @@ test('the spirits controls have French, English and Italian labels', () => {
     assert.equal(run(`JSON.stringify(${JSON.stringify(fr)}.map(I18N.t))`), JSON.stringify(expected));
   }
 });
+
+
+test('Softs is a distinct drink type and does not inherit wine or beer metadata', () => {
+  const { run } = app(async () => []);
+  assert.equal(run('TYPES_BOISSON.softs'), 'Softs');
+  assert.equal(run('estVin({type_boisson: "softs"})'), false);
+  const soft = JSON.parse(run(`JSON.stringify(donneesBoisson({type_boisson:'softs', nom:'Limonade', format:'50 cl', millesime:'2026', style_biere:'IPA'}, {type_boisson:'spiritueux'}))`));
+  assert.equal(soft.type_boisson, 'softs');
+  assert.equal(soft.format, '50 cl');
+  assert.equal(soft.couleur, 'autre');
+  assert.equal(soft.millesime, '');
+  assert.equal(soft.style_biere, '');
+  assert.equal(soft.contenance_ml, null);
+});
