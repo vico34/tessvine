@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 1.28.6 — catégorie Softs (fork vico34)
+
+- Gérez sodas, jus, eaux et autres boissons sans alcool avec le type **Softs**, dans la Collection, ses filtres et les Envies.
+- Les softs gardent leur stock et leur format sans millésime ni garde de vin. La migration SQLite préserve le stock et les envies existants.
+
 ## 1.28.5 — localisation par zone LED (fork vico34)
 
 - Associez un casier ou une étagère à une lumière ou à un script Home Assistant autorisé. Depuis **Localiser**, faites clignoter la zone choisie sans modifier le stock.
